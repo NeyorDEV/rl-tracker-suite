@@ -12,6 +12,7 @@ use std::thread;
 use std::time::Duration;
 
 const OVERLAY_HTML: &str = include_str!("../../ui/overlay.html");
+const I18N_JS: &str = include_str!("../../ui/i18n.js");
 const LOBBY_HTML: &str = include_str!("../../ui/lobby-overlay.html");
 
 type StateFn = Arc<dyn Fn() -> Value + Send + Sync>;
@@ -132,6 +133,7 @@ fn handle(mut stream: TcpStream, (session, lobby): (Channel, Channel)) {
         "/lobby/api/state" => respond(&mut stream, "200 OK", "application/json; charset=utf-8", (lobby.get_state)().to_string().as_bytes()),
         "/" | "/overlay" | "/overlay.html" => respond(&mut stream, "200 OK", "text/html; charset=utf-8", OVERLAY_HTML.as_bytes()),
         "/lobby" | "/lobby/" => respond(&mut stream, "200 OK", "text/html; charset=utf-8", LOBBY_HTML.as_bytes()),
+        "/i18n.js" => respond(&mut stream, "200 OK", "text/javascript; charset=utf-8", I18N_JS.as_bytes()),
         _ => respond(&mut stream, "404 Not Found", "text/plain; charset=utf-8", b"Introuvable"),
     }
 }

@@ -136,6 +136,8 @@ impl Default for ServerSettings {
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
+    /// "fr" pour le français ; toute autre valeur (dont vide) = anglais.
+    pub language: String,
     pub overlay: OverlaySettings,
     pub counting: CountingSettings,
     pub player: PlayerSettings,
@@ -170,6 +172,13 @@ pub fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
     file.sync_all()?;
     drop(file);
     fs::rename(&tmp, path)
+}
+
+impl Settings {
+    /// Texte dans la langue choisie, pour ce que les pages ne peuvent pas traduire (menu, dialogue).
+    pub fn text(&self, en: &'static str, fr: &'static str) -> &'static str {
+        if self.language == "fr" { fr } else { en }
+    }
 }
 
 pub struct SettingsStore {

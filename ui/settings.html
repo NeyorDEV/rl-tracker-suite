@@ -12,6 +12,10 @@
 <nav class="tabs" role="tablist" aria-label="Sections de l'application">
   <button type="button" class="tab" role="tab" data-tab="session" aria-selected="true">Session Stats</button>
   <button type="button" class="tab" role="tab" data-tab="lt" aria-selected="false">LobbyTracker</button>
+  <select id="language" translate="no" aria-label="Language / Langue" style="margin-left:auto;align-self:center;background:#112238;color:#fff;border:1px solid rgba(80,150,255,.4);border-radius:6px;padding:4px 8px">
+    <option value="en">English</option>
+    <option value="fr">Français</option>
+  </select>
 </nav>
 <div class="app" id="tab-session">
 
@@ -583,6 +587,7 @@
 <!-- Onglet LobbyTracker : construit par lt.js -->
 <main class="lt-panel" id="tab-lt" hidden></main>
 
+<script src="/i18n.js"></script>
 <script src="bridge.js"></script>
 <script src="settings.js"></script>
 <script src="lt.js"></script>

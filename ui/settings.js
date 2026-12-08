@@ -377,7 +377,7 @@ function renderSession() {
   }
 
   const since = new Date(s.startedAt);
-  $('since').textContent = `Session commencée le ${since.toLocaleDateString('fr-FR')} à ${since.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
+  $('since').textContent = `Session commencée le ${since.toLocaleDateString(I18N.locale)} à ${since.toLocaleTimeString(I18N.locale, { hour: '2-digit', minute: '2-digit' })}`;
 
   const p = S.settings.player || {};
   const activePseudo = p.customName || p.detectedName || '';
@@ -457,8 +457,8 @@ function renderSessionSelector() {
     const opt = document.createElement('option');
     opt.value = item.id;
     const d = new Date(item.startedAt);
-    const dateStr = d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
-    const timeStr = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    const dateStr = d.toLocaleDateString(I18N.locale, { weekday: 'short', day: 'numeric', month: 'short' });
+    const timeStr = d.toLocaleTimeString(I18N.locale, { hour: '2-digit', minute: '2-digit' });
     const delta = Number(item.sessionMmrChange || 0);
     const deltaStr = (delta >= 0 ? '+' : '') + delta.toFixed(1);
     const pTag = item.playerName ? ` • ${item.playerName}` : '';
@@ -503,12 +503,12 @@ function updateHistoryView() {
   if ($('chartHeaderTitle')) {
     $('chartHeaderTitle').textContent = isCurrent
       ? "COURBE D'ÉVOLUTION DU MMR (SESSION EN COURS)"
-      : `COURBE DE LA SESSION DU ${new Date(activeSession.startedAt).toLocaleDateString('fr-FR')}`;
+      : `COURBE DE LA SESSION DU ${new Date(activeSession.startedAt).toLocaleDateString(I18N.locale)}`;
   }
   if ($('matchesHeaderTitle')) {
     $('matchesHeaderTitle').textContent = isCurrent
       ? "Matchs de la session en cours"
-      : `Matchs enregistrés (${new Date(activeSession.startedAt).toLocaleDateString('fr-FR')})`;
+      : `Matchs enregistrés (${new Date(activeSession.startedAt).toLocaleDateString(I18N.locale)})`;
   }
 
   renderPlaylistsBreakdown(activeSession);
@@ -638,7 +638,7 @@ function renderHistoryAndChart(s, filterPl) {
     const filterTag = (filterPl && filterPl !== 'all') ? ` [${filterPl}]` : '';
     $('matchesHeaderTitle').textContent = isCurrent
       ? `Matchs de la session en cours${filterTag}`
-      : `Matchs enregistrés${filterTag} (${new Date(s.startedAt).toLocaleDateString('fr-FR')})`;
+      : `Matchs enregistrés${filterTag} (${new Date(s.startedAt).toLocaleDateString(I18N.locale)})`;
   }
 
   const W = 580;
@@ -945,6 +945,15 @@ function renderApi(result) {
 // ---------------------------------------------------------------------------
 
 function bind() {
+  $('language').addEventListener('change', (e) => {
+    I18N.set(e.target.value);
+    save({ language: e.target.value });
+  });
+  // Les dates sont écrites par le code : on les refait dans la nouvelle langue.
+  document.addEventListener('language', (e) => {
+    $('language').value = e.detail;
+    if (formReady) renderSession();
+  });
   // Puces des stats affichées réparties par catégories
   const fieldsContainer = $('fields');
   fieldsContainer.innerHTML = '';
@@ -1315,6 +1324,8 @@ function bind() {
   } catch (e) {}
 
   S = await app.getState();
+  I18N.set(S.settings.language);
+  $('language').value = S.settings.language === 'fr' ? 'fr' : 'en';
   if ($('autostartWindows')) {
     try {
       const isAuto = await app.getAutostart();

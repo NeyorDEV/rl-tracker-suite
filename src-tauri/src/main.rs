@@ -128,6 +128,7 @@ impl Core {
             "inMatch": self.tracker.in_match(),
             "session": self.tracker.session,
             "display": self.store.data.overlay,
+            "language": self.store.data.language,
         })
     }
 
@@ -278,7 +279,8 @@ impl Core {
 
     fn tooltip(&self) -> String {
         let s = &self.tracker.session;
-        format!("RL Tracker Suite - {}V / {}D - streak {} - MMR {:.1}", s.wins, s.losses, fmt_streak(s.streak), s.current_mmr)
+        let (w, l) = (self.store.data.text("W", "V"), self.store.data.text("L", "D"));
+        format!("RL Tracker Suite - {}{w} / {}{l} - streak {} - MMR {:.1}", s.wins, s.losses, fmt_streak(s.streak), s.current_mmr)
     }
 
     /// Sauvegarde la session et écrit les fichiers texte pour OBS.
@@ -327,11 +329,31 @@ fn fmt_streak(n: i64) -> String {
     if n > 0 { format!("+{n}") } else { n.to_string() }
 }
 
+/// Entrées du menu de l'icône, gardées pour changer de langue sans redémarrer.
+#[derive(Clone)]
+struct TrayMenu {
+    open: MenuItem<Wry>,
+    toggle: CheckMenuItem<Wry>,
+    lobby: MenuItem<Wry>,
+    reset: MenuItem<Wry>,
+    quit: MenuItem<Wry>,
+}
+
+impl TrayMenu {
+    fn translate(&self, s: &settings::Settings) {
+        let _ = self.open.set_text(s.text("Open settings", "Ouvrir les paramètres"));
+        let _ = self.toggle.set_text(s.text("Show in-game overlay (Ctrl+Shift+O)", "Afficher l'overlay en jeu (Ctrl+Maj+O)"));
+        let _ = self.lobby.set_text(s.text("Show / hide LobbyTracker overlay (Ctrl+Shift+L)", "Afficher / masquer l'overlay LobbyTracker (Ctrl+Maj+L)"));
+        let _ = self.reset.set_text(s.text("Reset session", "Réinitialiser la session"));
+        let _ = self.quit.set_text(s.text("Quit", "Quitter"));
+    }
+}
+
 struct Ctx {
     core: Arc<Mutex<Core>>,
     rl_port: Arc<AtomicU16>,
     web: WebServer,
-    toggle_item: Mutex<Option<CheckMenuItem<Wry>>>,
+    tray_menu: Mutex<Option<TrayMenu>>,
     preview_overlay: Arc<AtomicBool>,
     overlay_visible: Arc<AtomicBool>,
 }
@@ -342,9 +364,9 @@ struct Ctx {
 
 fn publish(app: &AppHandle) {
     let ctx = app.state::<Ctx>();
-    let (full, overlay, tooltip, enabled) = {
+    let (full, overlay, tooltip, settings) = {
         let c = ctx.core.lock().unwrap();
-        (c.full_state(ctx.web.error()), c.overlay_state(), c.tooltip(), c.store.data.overlay.enabled)
+        (c.full_state(ctx.web.error()), c.overlay_state(), c.tooltip(), c.store.data.clone())
     };
     let _ = app.emit("state", &full);
     let _ = app.emit("overlay", &overlay);
@@ -352,9 +374,10 @@ fn publish(app: &AppHandle) {
     if let Some(tray) = app.tray_by_id("main") {
         let _ = tray.set_tooltip(Some(tooltip));
     }
-    let item = ctx.toggle_item.lock().unwrap().clone();
-    if let Some(item) = item {
-        let _ = item.set_checked(enabled);
+    let menu = ctx.tray_menu.lock().unwrap().clone();
+    if let Some(menu) = menu {
+        let _ = menu.toggle.set_checked(settings.overlay.enabled);
+        menu.translate(&settings);
     }
 }
 
@@ -743,10 +766,14 @@ async fn detect_player_now(app: AppHandle) -> Value {
 
 #[tauri::command]
 async fn statsapi_choose(app: AppHandle) -> Value {
+    let title = app.state::<Ctx>().core.lock().unwrap().store.data.text(
+        "Choose the Rocket League install folder",
+        "Choisis le dossier d'installation de Rocket League",
+    );
     let picked = app
         .dialog()
         .file()
-        .set_title("Choisis le dossier d'installation de Rocket League")
+        .set_title(title)
         .blocking_pick_folder()
         .and_then(|p| p.into_path().ok());
     let Some(picked) = picked else { return stats_api_status(&app) };
@@ -1102,7 +1129,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         core: core.clone(),
         rl_port: rl_port.clone(),
         web,
-        toggle_item: Mutex::new(None),
+        tray_menu: Mutex::new(None),
         preview_overlay: Arc::new(AtomicBool::new(false)),
         overlay_visible: Arc::new(AtomicBool::new(false)),
     });
@@ -1117,7 +1144,9 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let quit = MenuItem::with_id(app, "quit", "Quitter", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(app, &[&open, &toggle, &lobby_toggle, &reset, &separator, &quit])?;
-    *app.state::<Ctx>().toggle_item.lock().unwrap() = Some(toggle);
+    let tray_menu = TrayMenu { open, toggle, lobby: lobby_toggle, reset, quit };
+    tray_menu.translate(&core.lock().unwrap().store.data);
+    *app.state::<Ctx>().tray_menu.lock().unwrap() = Some(tray_menu);
 
     let mut tray = TrayIconBuilder::with_id("main")
         .tooltip("RL Tracker Suite")
