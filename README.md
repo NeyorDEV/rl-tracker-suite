@@ -1,5 +1,7 @@
 # RL Tracker Suite
 
+**English** | [Français](README.fr.md)
+
 <p align="center">
   <img src="ui/icon.png" width="96" height="96" alt="RL Tracker Suite Logo">
 </p>
@@ -55,6 +57,8 @@ It only communicates through Rocket League's **official native local telemetry S
 
 ## Features
 
+The app is available in **English** (default) and **French**: use the selector at the top right of the settings window. It applies to the settings, overlays, OBS pages and tray menu without restarting. The installer and the log file are in French.
+
 ### Tab 1 - Session Stats
 
 * **Multiple HUD styles & layouts**: horizontal card, column, vertical card and plain-line layouts with high-resolution rank badges, MMR readout, match delta and win / loss / streak counters.
@@ -73,16 +77,16 @@ It only communicates through Rocket League's **official native local telemetry S
 ### Tab 2 - LobbyTracker
 
 * **Live lobby analysis**: every player of the match is looked up on Tracker Network (opponents first). Only the useful ranks are shown: the rank in the mode being played (2v2 in a 2v2), plus the 1v1 rank of a 1v1 specialist, the best rank of a smurf, and the current and peak ranks of a former high-level player. Profiles are cached in SQLite (24 h by default) so known players appear instantly.
-* **Past encounters**: every finished match is remembered locally (`encounters.json`, no network). When a player you already met shows up in a lobby, the overlay adds "Already met: against him 2W-1L · with him 1W-0L · 3 d ago". Abandoned matches are not counted.
+* **Past encounters**: every finished match is remembered locally (`encounters.json`, no network). When a player you already met shows up in a lobby, the overlay adds "Met before · against 2W-1L · with 1W-0L · 3 d ago". Abandoned matches are not counted.
 * **Badges, each of them can be turned off** (a disabled badge is neither computed nor sent to the overlay):
 
   | Badge | Default rule |
   |---|---|
-  | **Potentiel smurf** | fewer than 250 total wins and rank at least Champion 2 (thresholds adjustable), or a young account climbing fast (at least 15 recent ranked matches, 70 % wins and +150 MMR), plus a 0-100 *Smurf Index* |
-  | **Joueur 1v1** | 1v1 rank at least 2 tiers above the lobby's 2v2 / 3v3 median (10+ duel matches) |
-  | **Gardien** | at least 1.6 saves per match and saves at least 2.5 times goals |
-  | **Lose streak : N** | 3 or more consecutive losses, shows the count |
-  | **Ancien haut rang** | peak at least Champion 2 and current rank at least 2 tiers below the peak |
+  | **Possible smurf** | fewer than 250 total wins and rank at least Champion 2 (thresholds adjustable), or a young account climbing fast (at least 15 recent ranked matches, 70 % wins and +150 MMR), plus a 0-100 *Smurf Index* |
+  | **1v1 player** | 1v1 rank at least 2 tiers above the lobby's 2v2 / 3v3 median (10+ duel matches) |
+  | **Goalkeeper** | at least 1.6 saves per match and saves at least 2.5 times goals |
+  | **Lose streak: N** | 3 or more consecutive losses, shows the count |
+  | **Former high rank** | peak at least Champion 2 and current rank at least 2 tiers below the peak |
   | *Opponents only* | hides the teammates |
 
 * **Its own overlay**: four layouts (horizontal cards, column, vertical cards, row), screen position or free drag, margins, scale (50-200 %), opacity, 11 customizable colors, live preview.
@@ -102,8 +106,8 @@ Pre-compiled Windows binaries are published on the **[Latest Release](https://gi
 > *Windows SmartScreen may warn about unsigned open-source binaries on first run. Click **More info** -> **Run anyway**.*
 
 1. **Close Rocket League** before enabling the API *(the game overwrites its configuration files when it exits)*.
-2. **Launch RL Tracker Suite**. In the **Session Stats** tab, **Stats API de Rocket League** section, click **Activer la Stats API**. The app finds your Epic Games or Steam installation and sets `PacketSendRate` in `DefaultStatsAPI.ini` (a `.bak` backup is kept). The Stats API is shared by both tabs.
-3. **Account**: it is detected automatically when the game starts. You can also type your in-game name and pick a focused playlist in **Joueur & Compte**, then sync your MMR.
+2. **Launch RL Tracker Suite**. In the **Session Stats** tab, **Rocket League Stats API** section, click **Enable the Stats API**. The app finds your Epic Games or Steam installation and sets `PacketSendRate` in `DefaultStatsAPI.ini` (a `.bak` backup is kept). The Stats API is shared by both tabs.
+3. **Account**: it is detected automatically when the game starts. You can also type your in-game name and pick a focused playlist in **Player & Account**, then sync your MMR.
 4. **In Rocket League**, set **Options -> Video -> Window Mode: Borderless** so transparent overlays can be drawn on top of the game.
 5. **Play.** Session stats update after each match; the lobby overlay appears when the players of a match arrive.
 
@@ -127,7 +131,7 @@ On first launch, if the new data folder is empty, the settings, history and sess
 
 * **Session overlay**: Browser source, URL `http://localhost:5177/overlay`, width `750`, height `180`.
 * **Lobby overlay**: Browser source, URL `http://localhost:5177/lobby` (same port).
-* **Text files** (session): click **Ouvrir le dossier** in the settings to get `mmr.txt`, `mmr_change.txt`, `rank_full.txt`, `wins.txt`, `losses.txt`, `streak.txt`, `winrate.txt`, etc.
+* **Text files** (session): click **Open folder** in the settings to get `mmr.txt`, `mmr_change.txt`, `rank_full.txt`, `wins.txt`, `losses.txt`, `streak.txt`, `winrate.txt`, etc.
 
 The port can be changed in the OBS section of the Session Stats tab.
 
@@ -170,7 +174,7 @@ What the two tabs share instead of duplicating:
 * The lobby needs the Stats API (`PacketSendRate` above 0). Without it, the Session Stats tab has nothing to count and the LobbyTracker tab shows no players.
 * Epic, Xbox and PSN accounts are looked up on Tracker Network **by name**, so a player whose name is not known yet stays in "loading". Steam accounts are looked up by ID.
 * Tracker Network does not expose account age or demolition statistics, so neither is used.
-* Tracker Network blocks clients that send too many requests (HTTP 429). The app only calls it when needed: once when the game starts (your MMR), once per player of a lobby (then cached for 24 h), when you click **Synchroniser**, and once after each finished match. Lookups run one at a time, anonymous names ("Player 3") are skipped, and after a 429 the automatic lookups wait a short time (30 s, then 1, 2, 4, 5 min if it keeps happening) while the Synchroniser button always retries immediately.
+* Tracker Network blocks clients that send too many requests (HTTP 429). The app only calls it when needed: once when the game starts (your MMR), once per player of a lobby (then cached for 24 h), when you click **Sync real MMR now**, and once after each finished match. Lookups run one at a time, anonymous names ("Player 3") are skipped, and after a 429 the automatic lookups wait a short time (30 s, then 1, 2, 4, 5 min if it keeps happening) while the sync button always retries immediately.
 * The Tracker Network schema is read tolerantly but is not guaranteed to stay stable.
 * The `RoundStarted` kickoff event follows the Stats API documentation; it was tested against a simulated Stats API, not yet against a full real match.
 

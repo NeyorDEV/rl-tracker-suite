@@ -1,5 +1,7 @@
 # Privacy Policy for RL Tracker Suite
 
+**English** | [Français](PRIVACY.fr.md)
+
 **RL Tracker Suite** respects your privacy. This policy describes how data is handled by the application:
 
 1. **No Personal Data Collection**: RL Tracker Suite does not collect, record, track, or share any personally identifiable information (PII).
