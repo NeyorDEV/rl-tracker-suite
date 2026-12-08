@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// IDs de playlist habituels de Rocket League.
@@ -202,6 +202,8 @@ pub struct Session {
     pub rank_tier: i64,
     pub focused_playlist: String,
     pub playlists_mmr: BTreeMap<String, f64>,
+    /// Modes dont le MMR a été repris d'un autre mode, faute de valeur connue.
+    pub borrowed_mmr: BTreeSet<String>,
 }
 
 impl Default for Session {
@@ -226,6 +228,7 @@ impl Default for Session {
             rank_tier,
             focused_playlist: "2v2".into(),
             playlists_mmr: BTreeMap::new(),
+            borrowed_mmr: BTreeSet::new(),
         }
     }
 }
@@ -246,7 +249,6 @@ pub struct CountRules {
     pub playlists: Vec<i64>,
     pub count_leave_as_loss: bool,
     pub mmr_delta: f64,
-    pub focused_playlist: String,
     pub auto_switch_playlist: bool,
 }
 
@@ -258,7 +260,6 @@ impl Default for CountRules {
             playlists: vec![],
             count_leave_as_loss: true,
             mmr_delta: 9.0,
-            focused_playlist: "2v2".into(),
             auto_switch_playlist: true,
         }
     }
@@ -409,11 +410,15 @@ impl Tracker {
             s.division = div;
             s.rank_tier = tier;
         }
+        if self.session.borrowed_mmr.contains(&focused) {
+            s.borrowed_mmr.insert(focused);
+        }
         self.session = s;
     }
 
     pub fn set_mmr(&mut self, mmr: f64, focused_playlist: &str) {
         self.session.current_mmr = mmr.max(0.0);
+        self.session.borrowed_mmr.remove(focused_playlist);
         self.session.focused_playlist = focused_playlist.to_string();
         let (name, div, tier) = calculate_rank(self.session.current_mmr, focused_playlist);
         self.session.rank_name = name.to_string();
@@ -421,10 +426,41 @@ impl Tracker {
         self.session.rank_tier = tier;
     }
 
+    /// Mémorise le MMR officiel d'un mode. Celui du mode affiché passe par `apply_synced_mmr`.
+    pub fn store_rating(&mut self, mode: &str, rating: f64) {
+        self.session.playlists_mmr.insert(mode.to_string(), rating);
+        if self.session.focused_playlist != mode {
+            self.session.borrowed_mmr.remove(mode);
+        }
+    }
+
+    /// Applique le MMR officiel d'un mode. `current_mmr` contient déjà l'estimation du dernier
+    /// match : l'écart la corrige, il ne la remplace pas.
+    pub fn apply_synced_mmr(&mut self, rating: f64, mode: &str) {
+        self.session.playlists_mmr.insert(mode.to_string(), rating);
+        // Le joueur a changé de mode pendant la requête : l'affichage reste sur le mode joué.
+        if self.session.focused_playlist != mode {
+            return;
+        }
+        let old = self.session.current_mmr;
+        // Un MMR repris d'un autre mode n'est pas une base : l'écart ne serait pas un gain.
+        let borrowed = self.session.borrowed_mmr.contains(mode);
+        self.set_mmr(rating, mode);
+        if self.session.games == 0 {
+            self.session.session_mmr_change = 0.0;
+            self.session.last_match_mmr_change = 0.0;
+        } else if old > 0.0 && !borrowed {
+            self.session.last_match_mmr_change += rating - old;
+            self.session.session_mmr_change += rating - old;
+        }
+    }
+
     pub fn update_focus(&mut self, focused_playlist: &str) {
         self.session.focused_playlist = focused_playlist.to_string();
         if let Some(&saved) = self.session.playlists_mmr.get(focused_playlist) {
             self.session.current_mmr = saved;
+        } else {
+            self.session.borrowed_mmr.insert(focused_playlist.to_string());
         }
         let (name, div, tier) = calculate_rank(self.session.current_mmr, focused_playlist);
         self.session.rank_name = name.to_string();
@@ -440,6 +476,8 @@ impl Tracker {
         self.session.focused_playlist = new_mode.to_string();
         if let Some(&saved_mmr) = self.session.playlists_mmr.get(new_mode) {
             self.session.current_mmr = saved_mmr;
+        } else {
+            self.session.borrowed_mmr.insert(new_mode.to_string());
         }
         let (name, div, tier) = calculate_rank(self.session.current_mmr, new_mode);
         self.session.rank_name = name.to_string();

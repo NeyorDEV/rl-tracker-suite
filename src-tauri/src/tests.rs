@@ -13,7 +13,7 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 
 fn rules() -> CountRules {
-    CountRules { online_only: true, mode: "all".into(), playlists: vec![], count_leave_as_loss: true, mmr_delta: 9.0, focused_playlist: "2v2".into(), auto_switch_playlist: true }
+    CountRules { online_only: true, mode: "all".into(), playlists: vec![], count_leave_as_loss: true, mmr_delta: 9.0, auto_switch_playlist: true }
 }
 
 fn tick(guid: &str, winner: &str) -> Value {
@@ -403,7 +403,7 @@ fn reprise_des_donnees_de_l_ancienne_appli() {
 
 #[test]
 fn pseudo_encode_pour_une_url() {
-    use crate::encode_path_segment as enc;
+    use crate::sync::encode_path_segment as enc;
     assert_eq!(enc("neyor."), "neyor.");
     assert_eq!(enc("Jean Dupont"), "Jean%20Dupont");
     assert_eq!(enc("é"), "%C3%A9");
@@ -642,4 +642,72 @@ fn un_match_termine_alimente_l_historique_des_rencontres_sauf_un_abandon() {
     t.handle("UpdateState", &etat("H2", 3, 1, 120, false), Some("NAME:epic|Dirayor"), &r);
     let left = t.handle("MatchDestroyed", &json!({ "MatchGuid": "H2" }), None, &r);
     assert!(left.played.is_none());
+}
+
+#[test]
+fn synced_mmr_corrects_the_estimate_of_the_last_match() {
+    let mut t = Tracker::new(Session::default());
+    t.apply_synced_mmr(1000.0, "2v2");
+    // Victoire comptée à +9 (estimation), puis Tracker Network confirme +9.
+    t.session.games = 1;
+    t.session.current_mmr = 1009.0;
+    t.session.last_match_mmr_change = 9.0;
+    t.session.session_mmr_change = 9.0;
+    t.apply_synced_mmr(1009.0, "2v2");
+    assert_eq!((t.session.last_match_mmr_change, t.session.session_mmr_change), (9.0, 9.0));
+    t.apply_synced_mmr(1011.0, "2v2");
+    assert_eq!((t.session.last_match_mmr_change, t.session.session_mmr_change), (11.0, 11.0));
+}
+
+#[test]
+fn synced_mmr_of_another_mode_leaves_the_current_one_alone() {
+    let mut t = Tracker::new(Session::default());
+    t.session.focused_playlist = "1v1".into();
+    t.session.current_mmr = 700.0;
+    t.apply_synced_mmr(1400.0, "2v2");
+    assert_eq!((t.session.focused_playlist.as_str(), t.session.current_mmr), ("1v1", 700.0));
+    assert_eq!(t.session.playlists_mmr["2v2"], 1400.0);
+}
+
+#[test]
+fn atomic_write_replaces_an_existing_file() {
+    let dir = std::env::temp_dir().join(format!("rlts-atomic-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("history.json");
+    crate::settings::write_atomic(&path, "[1]").unwrap();
+    crate::settings::write_atomic(&path, "[2]").unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "[2]");
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "pas de fichier temporaire laissé");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn first_sync_of_a_never_synced_mode_is_not_counted_as_a_gain() {
+    let mut t = Tracker::new(Session::default());
+    let mut e = Effects::default();
+    t.apply_synced_mmr(1400.0, "2v2");
+    // 1v1 jamais synchronisé : la session reprend 1400, puis compte une victoire à +9.
+    t.switch_playlist("1v1", &mut e);
+    t.session.games = 1;
+    t.session.current_mmr = 1409.0;
+    t.session.last_match_mmr_change = 9.0;
+    t.session.session_mmr_change = 9.0;
+    t.apply_synced_mmr(700.0, "1v1");
+    assert_eq!((t.session.current_mmr, t.session.last_match_mmr_change, t.session.session_mmr_change), (700.0, 9.0, 9.0));
+    // La base est désormais réelle : les écarts suivants comptent.
+    t.apply_synced_mmr(702.0, "1v1");
+    assert_eq!(t.session.session_mmr_change, 11.0);
+}
+
+#[test]
+fn rating_stored_for_another_mode_becomes_its_baseline() {
+    let mut t = Tracker::new(Session::default());
+    let mut e = Effects::default();
+    t.switch_playlist("1v1", &mut e);
+    t.switch_playlist("2v2", &mut e);
+    t.store_rating("1v1", 700.0);
+    t.switch_playlist("1v1", &mut e);
+    t.session.games = 1;
+    t.apply_synced_mmr(710.0, "1v1");
+    assert_eq!(t.session.session_mmr_change, 10.0);
 }

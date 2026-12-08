@@ -3,7 +3,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fs;
-use std::path::PathBuf;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase", default)]
@@ -161,6 +162,16 @@ pub fn merge(base: &mut Value, patch: Value) {
     }
 }
 
+/// Écrit à côté puis renomme : un arrêt brutal ne laisse jamais un fichier tronqué.
+pub fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
+    let tmp = path.with_extension("tmp");
+    let mut file = fs::File::create(&tmp)?;
+    file.write_all(text.as_bytes())?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(&tmp, path)
+}
+
 pub struct SettingsStore {
     path: PathBuf,
     pub data: Settings,
@@ -194,7 +205,7 @@ impl SettingsStore {
             let _ = fs::create_dir_all(dir);
         }
         if let Ok(text) = serde_json::to_string_pretty(&self.data) {
-            let _ = fs::write(&self.path, text);
+            let _ = write_atomic(&self.path, &text);
         }
     }
 }
