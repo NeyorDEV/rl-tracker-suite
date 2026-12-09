@@ -212,6 +212,8 @@ function updatePreviewButton() {
 let appVersion = '1.3.1';
 // Dépôt GitHub dont les releases servent à la vérification des mises à jour.
 const RELEASES_REPO = 'NeyorDEV/rl-tracker-suite';
+// Page de téléchargement de ce projet (la carte « dl-rts »).
+const DOWNLOADS_URL = 'https://neyordev.github.io/downloads.html#dl-rts';
 let latestReleaseInfo = null;
 
 function parseSemver(v) {
@@ -279,6 +281,35 @@ async function checkAppUpdates(silent = false) {
     }
   } finally {
     if (!silent && checkBtn) checkBtn.disabled = false;
+  }
+}
+
+// Mise à jour dans l'appli : télécharge, installe (l'installateur ferme puis relance l'appli).
+// Si elle n'est pas possible (pas de fichier latest.json, hors ligne), on ouvre la page de téléchargement.
+async function installUpdate() {
+  const btn = $('updateDownloadBtn');
+  const label = btn.textContent;
+  btn.disabled = true;
+  try {
+    const update = await window.__TAURI__.updater.check();
+    if (!update) throw new Error('no update');
+    let total = 0;
+    let done = 0;
+    btn.textContent = 'Téléchargement…';
+    await update.downloadAndInstall((e) => {
+      if (e.event === 'Started') total = e.data.contentLength || 0;
+      if (e.event === 'Progress' && total) {
+        done += e.data.chunkLength;
+        btn.textContent = `Téléchargement : ${Math.round((100 * done) / total)} %`;
+      }
+      if (e.event === 'Finished') btn.textContent = 'Installation…';
+    });
+    await window.__TAURI__.process.relaunch();
+  } catch (err) {
+    console.warn("Mise à jour dans l'appli impossible:", err);
+    app.openBrowserUrl(DOWNLOADS_URL);
+    btn.textContent = label;
+    btn.disabled = false;
   }
 }
 
@@ -1281,10 +1312,7 @@ function bind() {
     });
   }
 
-  $('updateDownloadBtn')?.addEventListener('click', () => {
-    const url = latestReleaseInfo?.html_url || `https://github.com/${RELEASES_REPO}/releases/latest`;
-    app.openBrowserUrl(url);
-  });
+  $('updateDownloadBtn')?.addEventListener('click', installUpdate);
   $('updateDismissBtn')?.addEventListener('click', () => {
     const banner = $('updateBanner');
     if (banner) banner.hidden = true;
